@@ -17,10 +17,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch:
-          - amd64
-          - arm32v7
-          - arm64v8
+        include:
+          - arch: amd64
+            digest: sha256:79ff19e9084a00eece421b2523fb93e22d730e2c0e525905de047e848e56d95f
+          - arch: arm32v7
+            digest: sha256:48bf253520b161ff0f7bd9c6b2aded4126fa8ee2bc29386580b2a8a0322a1742
+          - arch: arm64v8
+            digest: sha256:e7a1a92a5bfeee40966aea60f0796b0e7917cc35591542701834f03a68fa3d18
 
     env:
       DOCKER_BUILDKIT: 1
@@ -32,6 +35,7 @@ jobs:
         run: >
           docker build .
           --build-arg "ARCH=${{ matrix.arch }}"
+          --build-arg "ALPINE_DIGEST=${{ matrix.digest }}"
           --tag       "$APP"
 
       - name: Show built image details
