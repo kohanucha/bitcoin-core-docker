@@ -4,8 +4,8 @@ env:
   APP: bitcoind
 
   # Capture groups within $TAG_FMT:
-  #   \1 => TAG       v29.1+build1 or v29.1.knots20250903+build1
-  #   \2 => VERSION   v29.1 or v29.1.knots20250903
+  #   \1 => TAG       v31.1+build1
+  #   \2 => VERSION   v31.1
   #   \3 => BUILD     1
   TAG_FMT: '^refs/tags/(([^+]+)\+build([0-9]+))$'
 
@@ -41,10 +41,9 @@ jobs:
           fi
 
           VERSION="$(echo "$GITHUB_REF" | sed -E "s|$TAG_FMT|\2|")"
-          DIR="$( echo "${VERSION#v}" )"
 
-          if ! grep -q "^ARG VERSION=${VERSION#v}$" "$DIR/Dockerfile"; then
-            echo "ERR: $DIR/Dockerfile must contain VERSION=$VERSION"
+          if ! grep -q "^ARG VERSION=${VERSION#v}$" Dockerfile; then
+            echo "ERR: Dockerfile must contain VERSION=$VERSION"
             exit 1
           fi
 
@@ -52,8 +51,6 @@ jobs:
           BUILD="$(echo "$GITHUB_REF" | sed -E "s|$TAG_FMT|\3|")"
 
           {
-            echo "DIR=$DIR"
-            echo "MINOR=$DIR"
             echo "TAG=$TAG"
             echo "BUILD=$BUILD"
           } >> "$GITHUB_ENV"
@@ -63,12 +60,11 @@ jobs:
           printf "    APP: %s\n"  "$APP"
           printf "   ARCH: %s\n"  "${{ matrix.arch }}"
           printf "    TAG: %s\n"  "$TAG"
-          printf "    DIR: %s\n"  "$DIR"
           printf "  BUILD: %s\n"  "$BUILD"
 
       - name: Build ${{ env.APP }}
         run: >
-          docker build --no-cache "$DIR/"
+          docker build --no-cache .
           --build-arg "ARCH=${{ matrix.arch }}"
           --label     "arch=${{ matrix.arch }}"
           --label     "commit=${{ github.sha }}"
@@ -98,11 +94,7 @@ jobs:
           run bitcoind | head -n 1
           run bitcoin-cli
           run bitcoin-tx --help | head -n 1
-
-          # If version higher, or equal than v0.18.0, also run `bitcoin-wallet` binary
-          if [ "${MINOR#0.}" -ge "18" ]; then
-            run bitcoin-wallet --help | head -n 1
-          fi
+          run bitcoin-wallet --help | head -n 1
 
           run uname -a
           run cat /etc/os-release
@@ -198,15 +190,9 @@ jobs:
       - name: Push manifest
         run: docker manifest push "$SLUG:$VERSION"
 
-      - name: Tag and push variant-latest manifest
+      - name: Tag and push core-latest manifest
         run: |
-          if echo "$VERSION" | grep -q "knots"; then
-            LATEST_TAG="knots-latest"
-          elif echo "$VERSION" | grep -q "inq"; then
-            LATEST_TAG="inq-latest"
-          else
-            LATEST_TAG="core-latest"
-          fi
+          LATEST_TAG="core-latest"
 
           echo "Tagging $SLUG:$LATEST_TAG -> $VERSION"
 

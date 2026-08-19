@@ -26,9 +26,7 @@ This repo builds [`bitcoind`] in an [auditable way](https://github.com/lnliz/doc
 
 ### Latest version
 
-* `knots-latest` (latest current version of Bitcoin Knots)
 * `core-latest` (latest current version of Bitcoin Core)
-* `inq-latest` (latest current version of Bitcoin Inquisition)
 
 ### Specific version
 
@@ -36,32 +34,6 @@ This repo builds [`bitcoind`] in an [auditable way](https://github.com/lnliz/doc
 
 * `v31.1` (most current)
 * `v31.0`
-*
-* `v30.3` (most current 30.x)
-* `v30.2` 
-*
-* `v29.4.inq` ([inquisition](https://github.com/bitcoin-inquisition/bitcoin) - most current)
-* `v29.2.inq`
-* `v29.1.inq`
-*
-* `v29.4.knots20260508` ([knots](https://github.com/bitcoinknots/bitcoin)  - most current)
-* `v29.3.knots20260508`
-* `v29.3.knots20260210`
-* `v29.2.knots20251110` 
-*
-* `v29.4` (most current 29.x)
-* `v29.3`
-* `v29.2`
-* `v29.1`
-* `v29.0`
-*
-* `v28.4` (most current 28.x)
-* `v28.3`
-* `v28.2`
-* `v28.1`
-* `v28.0`
-* 
-* `v27.2`
 
 
 
@@ -116,24 +88,6 @@ That will run bitcoind such that:
 * created container will get named `bitcoind`,
 * within the container, `bitcoind` binary is run as unprivileged user `bitcoind` (`UID=1000`),
 * that command will run the container in the background and print the ID of the container being run.
-
-
-#### Bitcoin Inquisition
-
-You can also use [Bitcoin Inquisition](https://github.com/bitcoin-inquisition/bitcoin) by using different image tag:
-
-```bash
-docker pull lnliz/bitcoind:v29.4.inq
-```
-
-
-#### Knots
-
-You can also use [Bitcoin Knots](https://github.com/bitcoinknots/bitcoin) by using different image tag:
-
-```bash
-docker pull lnliz/bitcoind:v29.1.knots20250903
-```
 
 
 #### Interact
@@ -195,7 +149,6 @@ Then, Docker Compose will mount the `bitcoin/` folder to `/data/.bitcoin`.
 * All `final` images are based on Alpine for minimum base size
 * All binaries are [`strip`ped]
 * Each `git-tag` build is tagged with a unique tag number
-* Each _minor_ version is stored in a separate directory (for the ease of backporting patches)
 
 
 > **NOTE:** ZMQ `block` and `tx` ports are set to `28332` and `28333` respectively. 
