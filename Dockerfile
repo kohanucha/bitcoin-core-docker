@@ -185,3 +185,6 @@ EXPOSE 28332 28333
 ENTRYPOINT ["bitcoind"]
 
 CMD ["-zmqpubrawblock=tcp://0.0.0.0:28332", "-zmqpubrawtx=tcp://0.0.0.0:28333"]
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+    CMD bitcoin-cli getblockchaininfo >/dev/null 2>&1 || exit 1
