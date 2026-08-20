@@ -98,9 +98,9 @@ COPY  --from=preparer /bitcoin-$VERSION/  ./
 
 ENV BITCOIN_PREFIX="/opt/bitcoin-$VERSION"
 
-#
-# BUILD_TESTS is slow but needed for bitcoin-wallet tool
-#
+# Unit tests are disabled to cut build time; bitcoin-wallet needs no test
+# framework. BUILD_WALLET_TOOL defaults to ${BUILD_TESTS}, so it must be
+# enabled explicitly to keep shipping the bitcoin-wallet tool.
 RUN cmake -S . -B build \
     -DCMAKE_INSTALL_PREFIX="$BITCOIN_PREFIX" \
     -DCMAKE_BUILD_TYPE=Release \
@@ -112,13 +112,13 @@ RUN cmake -S . -B build \
     -DBUILD_SHARED_LIBS=OFF \
     -DENABLE_WALLET=ON \
     -DREDUCE_EXPORTS=ON \
-    -DBUILD_TESTS=ON \
+    -DBUILD_TESTS=OFF \
+    -DBUILD_WALLET_TOOL=ON \
     -DBUILD_BENCH=OFF \
     -DBUILD_GUI=OFF \
     -DBUILD_GUI_TESTS=OFF \
     -DWITH_SQLITE=ON \
-    -DWITH_ZMQ=ON \
-    -DWITH_CCACHE=ON
+    -DWITH_ZMQ=ON
 
 RUN cmake --build build -- -j$(( $(nproc) + 1 ))
 RUN cmake --install build
