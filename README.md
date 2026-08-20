@@ -161,7 +161,7 @@ Every build is pinned so rebuilds produce identical results:
 * **Base images** are pinned by digest (`alpine:3.24@sha256:…`) rather than a mutable tag, across all three build stages. Since `builder` and `final` use architecture-specific Alpine images, their per-arch digests are supplied by CI.
 * **Alpine packages** are version-pinned (`apk add pkg=x.y.z-rN`) to the versions shipped by the stable [Alpine v3.24] repositories.
 * **GPG keys** are vendored as `builder-keys.gpg` (taken from [bitcoin-core/guix.sigs] `builder-keys/`) instead of being fetched from a keyserver on every build. Regenerate it with `./update-builder-keys.sh` whenever builders add or rotate release-signing keys, then commit the updated file.
-* The Bitcoin Core release tarball is verified against the release's signed `SHA256SUMS` (>= 3 good signatures) before the build starts.
+* The Bitcoin Core release tarball is verified against the release's signed `SHA256SUMS` (>= 3 good signatures, 0 bad) before the build starts.
 
 [Alpine v3.24]: https://alpinelinux.org/posts/Alpine-3.24.0-released.html
 [bitcoin-core/guix.sigs]: https://github.com/bitcoin-core/guix.sigs/tree/main/builder-keys

@@ -38,11 +38,12 @@ RUN apk add --no-cache gnupg=2.4.9-r1
 #   Regenerate with: ./update-builder-keys.sh
 COPY builder-keys.gpg /tmp/builder-keys.gpg
 
-RUN gpg --import /tmp/builder-keys.gpg && \
-    rm -f /tmp/builder-keys.gpg
-
-# hack to fix error "waiting for lock"
-RUN rm ~/.gnupg/public-keys.d/pubring.db.lock
+# Import in batch mode, then stop the keyboxd/gpg-agent daemons so they
+# clean up pubring.db.lock. Otherwise the lock file is left behind with a
+# dead PID, and the next gpg run hangs waiting for it.
+RUN gpg --batch --import /tmp/builder-keys.gpg && \
+    rm -f /tmp/builder-keys.gpg && \
+    gpgconf --kill keyboxd gpg-agent
 
 # Download sigs
 ADD https://bitcoincore.org/bin/bitcoin-core-$VERSION/SHA256SUMS.asc ./
@@ -52,12 +53,14 @@ ADD https://bitcoincore.org/bin/bitcoin-core-$VERSION/SHA256SUMS ./
 # Download source code
 ADD https://bitcoincore.org/bin/bitcoin-core-$VERSION/bitcoin-$VERSION.tar.gz ./bitcoin-$VERSION.tar.gz
 
-# Verify that hashes are signed with the previously imported key
-# we want at least 3 good signatures
-RUN gpg --verify SHA256SUMS.asc SHA256SUMS 2>&1 | tee /tmp/verify.txt || true && \
-    GOOD_SIGS=$(grep -c "Good signature" /tmp/verify.txt) && \
-    echo "Found $GOOD_SIGS good signatures" && \
-    test "$GOOD_SIGS" -ge 3
+# Verify that hashes are signed with the previously imported key.
+# We want at least 3 good signatures, and no bad ones.
+RUN gpg --batch --verify SHA256SUMS.asc SHA256SUMS 2>&1 | tee /tmp/verify.txt || true && \
+    GOOD_SIGS=$(grep -c "Good signature" /tmp/verify.txt || true) && \
+    BAD_SIGS=$(grep -c "BAD signature" /tmp/verify.txt || true) && \
+    echo "Found $GOOD_SIGS good signatures, $BAD_SIGS bad signatures" && \
+    test "$GOOD_SIGS" -ge 3 && \
+    test "$BAD_SIGS" -eq 0
 
 # Verify that downloaded source-code archive matches exactly the hash that's provided
 RUN grep "bitcoin-$VERSION.tar.gz" SHA256SUMS | sha256sum -c
@@ -79,7 +82,6 @@ RUN apk add --no-cache \
     boost-dev=1.84.0-r6 \
     sqlite-dev=3.53.2-r0 \
     build-base=0.5-r4 \
-    chrpath=0.18-r0 \
     file=5.47-r2 \
     libevent-dev=2.1.13-r0 \
     libressl=4.3.1-r0 \
@@ -139,7 +141,7 @@ ARG VERSION
 ARG USER
 ARG DIR
 
-LABEL maintainer="Liz (liz.ln@proton.me)"
+LABEL maintainer="kohanucha"
 
 RUN apk add --no-cache \
     libevent=2.1.13-r0 \
@@ -148,7 +150,11 @@ RUN apk add --no-cache \
     libzmq=4.3.5-r2 \
     sqlite-libs=3.53.2-r0
 
-COPY  --from=builder /opt/bitcoin-$VERSION/bin/bitcoin*  /usr/local/bin/
+COPY  --from=builder /opt/bitcoin-$VERSION/bin/bitcoind      /usr/local/bin/
+COPY  --from=builder /opt/bitcoin-$VERSION/bin/bitcoin-cli    /usr/local/bin/
+COPY  --from=builder /opt/bitcoin-$VERSION/bin/bitcoin-tx     /usr/local/bin/
+COPY  --from=builder /opt/bitcoin-$VERSION/bin/bitcoin-util   /usr/local/bin/
+COPY  --from=builder /opt/bitcoin-$VERSION/bin/bitcoin-wallet /usr/local/bin/
 
 # NOTE: Default GID == UID == 1000
 RUN adduser --disabled-password \

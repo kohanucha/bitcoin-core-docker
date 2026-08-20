@@ -31,9 +31,9 @@ while read -r name; do
 done < "$TMP/names.txt"
 
 echo "Importing keys…"
-gpg --import "$TMP"/*.gpg >/dev/null
+gpg --batch --import "$TMP"/*.gpg >/dev/null
 
 echo "Exporting keyring to $OUT…"
-gpg --export --output "$OUT"
+gpg --batch --export --output "$OUT"
 
 echo "Done: $(gpg --list-keys 2>/dev/null | grep -c '^pub') keys in $OUT"
