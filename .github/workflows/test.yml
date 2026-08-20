@@ -29,7 +29,7 @@ jobs:
       DOCKER_BUILDKIT: 1
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Build ${{ env.APP }}
         run: >
@@ -64,3 +64,14 @@ jobs:
           run uname -a
           run cat /etc/os-release
           run sha256sum "$DIR/bitcoind" "$DIR/bitcoin-cli"
+
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.APP }}
+          docker-host: unix:///var/run/docker.sock
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table

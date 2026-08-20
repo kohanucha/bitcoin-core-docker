@@ -12,13 +12,14 @@ ARG ARCH
 ARG VER_ALPINE=3.24
 
 # Content-addressed base image pin. `preparer` uses the multi-arch index
-# digest; `builder`/`final` use per-arch digests (Architecture-specific
-# images, selected via ${ARCH}, can't share one digest), supplied by CI.
+# digest; `builder`/`final` use the same index digest by default (BuildKit
+# resolves the per-platform variant for each build target). Native CI
+# builds can override ALPINE_DIGEST with the architecture-specific digest.
 #   alpine:3.24 (multi-arch index): sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
 #   amd64/alpine:3.24:               sha256:79ff19e9084a00eece421b2523fb93e22d730e2c0e525905de047e848e56d95f
 #   arm64v8/alpine:3.24:             sha256:e7a1a92a5bfeee40966aea60f0796b0e7917cc35591542701834f03a68fa3d18
 #   arm32v7/alpine:3.24:             sha256:48bf253520b161ff0f7bd9c6b2aded4126fa8ee2bc29386580b2a8a0322a1742
-ARG ALPINE_DIGEST=sha256:79ff19e9084a00eece421b2523fb93e22d730e2c0e525905de047e848e56d95f
+ARG ALPINE_DIGEST=sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
 
 # $USER name, and data $DIR to be used in the `final` image
 ARG USER=bitcoind

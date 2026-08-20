@@ -1,4 +1,4 @@
-lnliz/bitcoind
+kohanucha/bitcoin-core-docker
 =============
 
 [![Build Status]][builds]
@@ -6,18 +6,18 @@ lnliz/bitcoind
 [![Docker Image Size]][lnd-docker-hub]
 [![Docker Pulls Count]][lnd-docker-hub]
 
-[Build Status]: https://github.com/lnliz/docker-bitcoind/workflows/Build%20&%20deploy%20on%20git%20tag%20push/badge.svg
-[builds]: https://github.com/lnliz/docker-bitcoind/actions?query=workflow%3A%22Build+%26+deploy+on+git+tag+push%22
+[Build Status]: https://github.com/kohanucha/bitcoin-core-docker/workflows/Build%20&%20deploy%20on%20git%20tag%20push/badge.svg
+[builds]: https://github.com/kohanucha/bitcoin-core-docker/actions?query=workflow%3A%22Build+%26+deploy+on+git+tag+push%22
 
 [gh_last_release_svg]: https://img.shields.io/github/v/release/lnliz/docker-bitcoind?sort=semver
-[gh_last_release_url]: https://github.com/lnliz/docker-bitcoind/releases/latest
+[gh_last_release_url]: https://github.com/kohanucha/bitcoin-core-docker/releases/latest
 
-[Docker Image Size]: https://img.shields.io/docker/image-size/lnliz/bitcoind.svg
-[Docker Pulls Count]: https://img.shields.io/docker/pulls/lnliz/bitcoind.svg?style=flat
-[lnd-docker-hub]: https://hub.docker.com/r/lnliz/bitcoind
+[Docker Image Size]: https://img.shields.io/docker/image-size/kohanucha/bitcoin-core-docker.svg
+[Docker Pulls Count]: https://img.shields.io/docker/pulls/kohanucha/bitcoin-core-docker.svg?style=flat
+[lnd-docker-hub]: https://hub.docker.com/r/kohanucha/bitcoin-core-docker
 
 
-This repo builds [`bitcoind`] in an [auditable way](https://github.com/lnliz/docker-bitcoind), and packages it into a minimal Docker containers provided for various CPU architectures.
+This repo builds [`bitcoind`] in an [auditable way](https://github.com/kohanucha/bitcoin-core-docker), and packages it into a minimal Docker containers provided for various CPU architectures.
 
 [`bitcoind`]: https://github.com/bitcoin/bitcoin
 
@@ -30,7 +30,7 @@ This repo builds [`bitcoind`] in an [auditable way](https://github.com/lnliz/doc
 
 ### Specific version
 
-> **NOTE:** For an always up-to-date list see: https://hub.docker.com/r/lnliz/bitcoind/tags
+> **NOTE:** For an always up-to-date list see: https://hub.docker.com/r/kohanucha/bitcoin-core-docker/tags
 
 * `v31.1` (most current)
 * `v31.0`
@@ -44,17 +44,17 @@ This repo builds [`bitcoind`] in an [auditable way](https://github.com/lnliz/doc
 First pull the image from [Docker Hub]:
 
 ```bash
-docker pull lnliz/bitcoind:v31.1
+docker pull kohanucha/bitcoin-core-docker:v31.1
 ```
 
 > **NOTE:** Running above will automatically choose native architecture of your CPU.
 
-[Docker Hub]: https://hub.docker.com/r/lnliz/bitcoind
+[Docker Hub]: https://hub.docker.com/r/kohanucha/bitcoin-core-docker
 
 Or, to pull a specific CPU architecture:
 
 ```bash
-docker pull lnliz/bitcoind:v31.1-arm64v8
+docker pull kohanucha/bitcoin-core-docker:v31.1-arm64v8
 ```
 
 #### Start
@@ -75,7 +75,7 @@ docker run  -it  --rm  --detach \
     -p 28332:28332 \
     -p 28333:28333 \
     --name bitcoind \
-    lnliz/bitcoind:v31.1
+    kohanucha/bitcoin-core-docker:v31.1
 ```
 
 That will run bitcoind such that:
@@ -120,7 +120,7 @@ services:
   bitcoin:
     container_name: bitcoind
     user: 1000:1000
-    image: lnliz/bitcoind:v31.1
+    image: kohanucha/bitcoin-core-docker:v31.1
     volumes:
       - ./bitcoin:/data/.bitcoin
     restart: on-failure
@@ -183,6 +183,7 @@ Every build is pinned so rebuilds produce identical results:
 * **Alpine packages** are version-pinned (`apk add pkg=x.y.z-rN`) to the versions shipped by the stable [Alpine v3.24] repositories.
 * **GPG keys** are vendored as `builder-keys.gpg` (taken from [bitcoin-core/guix.sigs] `builder-keys/`) instead of being fetched from a keyserver on every build. Regenerate it with `./update-builder-keys.sh` whenever builders add or rotate release-signing keys, then commit the updated file.
 * The Bitcoin Core release tarball is verified against the release's signed `SHA256SUMS` (>= 3 good signatures, 0 bad) before the build starts.
+* Pushed multi-arch images carry BuildKit **provenance** (mode=max) and **SBOM** attestations, so anyone can verify which commit and workflow built an image with `docker buildx imagetools inspect` or `cosign`.
 
 [Alpine v3.24]: https://alpinelinux.org/posts/Alpine-3.24.0-released.html
 [bitcoin-core/guix.sigs]: https://github.com/bitcoin-core/guix.sigs/tree/main/builder-keys

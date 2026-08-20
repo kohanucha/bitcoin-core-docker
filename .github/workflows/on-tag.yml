@@ -9,31 +9,25 @@ env:
   #   \3 => BUILD     1
   TAG_FMT: '^refs/tags/(([^+]+)\+build([0-9]+))$'
 
+  # Multi-arch index digest for the pinned base image (BuildKit resolves the
+  # per-platform variant for each build target). Native CI builds pass the
+  # per-arch digests instead.
+  ALPINE_DIGEST: sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
+
 
 on:
   push:
-    tags: [ '*' ]
+    tags: [ 'v[0-9]*+build[0-9]*' ]
 
 jobs:
   build:
-    name: Build bitcoind
-    runs-on: ${{ matrix.arch == 'amd64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
-
-    strategy:
-      matrix:
-        include:
-          - arch: amd64
-            digest: sha256:79ff19e9084a00eece421b2523fb93e22d730e2c0e525905de047e848e56d95f
-          - arch: arm32v7
-            digest: sha256:48bf253520b161ff0f7bd9c6b2aded4126fa8ee2bc29386580b2a8a0322a1742
-          - arch: arm64v8
-            digest: sha256:e7a1a92a5bfeee40966aea60f0796b0e7917cc35591542701834f03a68fa3d18
-
-    env:
-      DOCKER_BUILDKIT: 1
+    name: Build, scan, and push bitcoind
+    # arm64 runner: linux/arm64 and linux/arm/v7 run natively, only linux/amd64
+    # is QEMU-emulated (emulating arm32v7 on an x86 runner would be far worse).
+    runs-on: ubuntu-24.04-arm
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup environment
         run: |
@@ -52,47 +46,79 @@ jobs:
 
           TAG="$(echo "$GITHUB_REF" | sed -E "s|$TAG_FMT|\1|")"
           BUILD="$(echo "$GITHUB_REF" | sed -E "s|$TAG_FMT|\3|")"
+          SLUG="$(echo "${GITHUB_REPOSITORY,,}" | sed 's/docker-//')"
 
           {
             echo "TAG=$TAG"
             echo "BUILD=$BUILD"
+            echo "VERSION=$VERSION"
+            echo "SLUG=$SLUG"
           } >> "$GITHUB_ENV"
 
       - name: Print ENV VARs set above
         run: |
-          printf "    APP: %s\n"  "$APP"
-          printf "   ARCH: %s\n"  "${{ matrix.arch }}"
+          printf "   SLUG: %s\n"  "$SLUG"
           printf "    TAG: %s\n"  "$TAG"
+          printf " VERSION: %s\n" "$VERSION"
           printf "  BUILD: %s\n"  "$BUILD"
 
-      - name: Build ${{ env.APP }}
-        run: >
-          docker build --no-cache .
-          --build-arg "ARCH=${{ matrix.arch }}"
-          --build-arg "ALPINE_DIGEST=${{ matrix.digest }}"
-          --label     "arch=${{ matrix.arch }}"
-          --label     "commit=${{ github.sha }}"
-          --label     "git-tag=$TAG"
-          --label     "guilty=${{ github.actor }}"
-          --label     "repo-url=${{ github.repositoryUrl }}"
-          --tag       "$APP"
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8 # v4.2.0
 
-      - name: Show built image details
-        run: docker images "$APP"
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
+
+      - name: Login to Docker Hub
+        env:
+          DOCKER_USER: ${{ secrets.DOCKER_USER }}
+        run: |
+          echo "Logging in as ${DOCKER_USER}…"
+          echo "${{ secrets.DOCKER_TOKEN }}" | docker login -u="$DOCKER_USER" --password-stdin
+
+      - name: Build and push (multi-arch, with provenance + SBOM)
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.SLUG }}:${{ env.VERSION }}
+            ${{ env.SLUG }}:core-latest
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          provenance: mode=max
+          sbom: true
+          no-cache: true
+          build-args: |
+            ALPINE_DIGEST=${{ env.ALPINE_DIGEST }}
+          labels: |
+            commit=${{ github.sha }}
+            git-tag=${{ env.TAG }}
+            guilty=${{ github.actor }}
+            repo-url=${{ github.repositoryUrl }}
+
+      # Preserve the legacy per-arch tags (e.g. v31.1-amd64) for existing
+      # pull patterns. The multi-arch index above already covers all arches.
+      - name: Create per-arch tags
+        run: |
+          for entry in "linux/amd64 amd64" "linux/arm64 arm64v8" "linux/arm/v7 arm32v7"; do
+            set -- $entry
+            docker buildx imagetools create --tag "$SLUG:$VERSION-$2" --platform "$1" "$SLUG:$VERSION"
+          done
 
       - name: Run sanity checks
         env:
           DIR: /usr/local/bin
         run: |
+          IMAGE="$SLUG:$VERSION"
+
           run() {
             ENTRYPOINT="${1:-$APP}"; shift
             ARGS=${*:-"--version"}
 
             printf "\n$ %s %s\n"  "$ENTRYPOINT"  "$ARGS"
-            docker run --rm  --entrypoint "$ENTRYPOINT"  "$APP"  $ARGS
+            docker run --rm  --platform linux/amd64  --entrypoint "$ENTRYPOINT"  "$IMAGE"  $ARGS
           }
 
-          docker inspect "$APP" | jq '.'
+          docker buildx imagetools inspect "$IMAGE" | head -n 40
           printf "\n"
 
           run bitcoind | head -n 1
@@ -100,118 +126,16 @@ jobs:
           run bitcoin-tx --help | head -n 1
           run bitcoin-wallet --help | head -n 1
 
-          run uname -a
-          run cat /etc/os-release
-          run sha256sum "$DIR/bitcoind" "$DIR/bitcoin-cli"
+          docker run --rm --platform linux/amd64 --entrypoint uname "$IMAGE" -a
+          docker run --rm --platform linux/amd64 --entrypoint cat "$IMAGE" /etc/os-release
+          docker run --rm --platform linux/amd64 --entrypoint sha256sum "$IMAGE" "$DIR/bitcoind" "$DIR/bitcoin-cli"
 
-      - name: Save built image into a .tgz file
-        run: |
-          mkdir -p images/
-
-          docker tag  "$APP"  "$APP:${{ matrix.arch }}"
-          docker save "$APP:${{ matrix.arch }}" | gzip > "images/docker-$APP-$TAG-${{ matrix.arch }}.tgz"
-
-      - name: Print sha256sum of built image
-        run: sha256sum images/*
-
-      - name: Upload docker image as build artifact
-        uses: actions/upload-artifact@v4
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          name: docker-images-${{ matrix.arch }}
-          path: images/
-
-
-  deploy:
-    name: Deploy to Docker Hub & Github Releases.  Only after successful build.
-
-    runs-on: ubuntu-24.04
-    needs: build
-
-    env:
-      DOCKER_CLI_EXPERIMENTAL: enabled
-
-    steps:
-      - name: Setup environment
-        run: |
-          SLUG="$(echo "${GITHUB_REPOSITORY,,}" | sed 's/docker-//')"
-          VERSION="$(echo "$GITHUB_REF" | sed -E "s|$TAG_FMT|\2|")"
-          BUILD="$(echo "$GITHUB_REF" | sed -E "s|$TAG_FMT|\3|")"
-
-          {
-            echo "SLUG=$SLUG"
-            echo "VERSION=$VERSION"
-            echo "BUILD=$BUILD"
-          } >> "$GITHUB_ENV"
-
-      - name: Download all build artifacts
-        uses: actions/download-artifact@v4.1.7
-        with:
-          pattern: docker-images-*
-          merge-multiple: true
-          path: docker-images
-
-      - name: Print sha256sum of downloaded images
-        run: sha256sum docker-images/*
-
-      - name: Load images locally
-        run: find docker-images  -exec docker load -i "{}" \;
-
-      # No short tags.
-      - name: Version-tag all images
-        run: |
-          for arch in $(docker images "$APP" --format "{{.Tag}}"); do
-            docker tag  "$APP:$arch"  "$SLUG:$VERSION-$arch"
-          done
-
-      - name: List all tagged images
-        run: docker images "$SLUG"
-
-      - name: Login to Docker Hub
-        env:
-          DOCKER_USER: lnliz
-        run: |
-          echo "Logging in as ${DOCKER_USER}…"
-          echo "${{ secrets.DOCKER_PASS }}" | docker login -u="$DOCKER_USER" --password-stdin
-
-      - name: Push all images
-        run: docker images "$SLUG" --format "{{.Repository}}:{{.Tag}}" | xargs -I %  docker push %
-
-      - name: Create manifest
-        run: >
-          docker -D manifest create  "$SLUG:$VERSION" \
-            "$SLUG:$VERSION-amd64" \
-            "$SLUG:$VERSION-arm32v7" \
-            "$SLUG:$VERSION-arm64v8"
-
-      - name: Annotate images for manifest
-        run: |
-          docker manifest annotate "$SLUG:$VERSION" "$SLUG:$VERSION-arm32v7" --os linux --arch arm   --variant v7
-          docker manifest annotate "$SLUG:$VERSION" "$SLUG:$VERSION-arm64v8" --os linux --arch arm64 --variant v8
-
-      - name: Print manifest details
-        run: docker manifest inspect "$SLUG:$VERSION" | jq '.'
-
-      - name: Push manifest
-        run: docker manifest push "$SLUG:$VERSION"
-
-      - name: Tag and push core-latest manifest
-        run: |
-          LATEST_TAG="core-latest"
-
-          echo "Tagging $SLUG:$LATEST_TAG -> $VERSION"
-
-          docker -D manifest create "$SLUG:$LATEST_TAG" \
-            "$SLUG:$VERSION-amd64" \
-            "$SLUG:$VERSION-arm32v7" \
-            "$SLUG:$VERSION-arm64v8"
-
-          docker manifest annotate "$SLUG:$LATEST_TAG" "$SLUG:$VERSION-arm32v7" --os linux --arch arm   --variant v7
-          docker manifest annotate "$SLUG:$LATEST_TAG" "$SLUG:$VERSION-arm64v8" --os linux --arch arm64 --variant v8
-
-          docker manifest inspect "$SLUG:$LATEST_TAG" | jq '.'
-          docker manifest push "$SLUG:$LATEST_TAG"
-
-      - name: Create & print SHA256SUMS file
-        run: |
-          (cd docker-images;  sha256sum *) >> ./SHA256SUMS
-          cat ./SHA256SUMS
+          scan-type: image
+          image-ref: ${{ env.SLUG }}:${{ env.VERSION }}-amd64
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
