@@ -5,20 +5,18 @@
 #           as many things (like download URLs) use this form instead.
 ARG VERSION=31.1
 
-# CPU architecture to build binaries for
-ARG ARCH
-
 # Define default versions so that they don't have to be repeated throughout the file
 ARG VER_ALPINE=3.24
 
-# Content-addressed base image pin. `preparer` uses the multi-arch index
-# digest; `builder`/`final` use the same index digest by default (BuildKit
-# resolves the per-platform variant for each build target). Native CI
-# builds can override ALPINE_DIGEST with the architecture-specific digest.
-#   alpine:3.24 (multi-arch index): sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
-#   amd64/alpine:3.24:               sha256:79ff19e9084a00eece421b2523fb93e22d730e2c0e525905de047e848e56d95f
-#   arm64v8/alpine:3.24:             sha256:e7a1a92a5bfeee40966aea60f0796b0e7917cc35591542701834f03a68fa3d18
-#   arm32v7/alpine:3.24:             sha256:48bf253520b161ff0f7bd9c6b2aded4126fa8ee2bc29386580b2a8a0322a1742
+# Content-addressed base image pin. All digests below resolve on `alpine:3.24`:
+# the multi-arch index digest is the default and lets BuildKit pick the
+# per-platform variant for each build target (multi-platform buildx builds);
+# native per-arch CI builds instead override ALPINE_DIGEST with the matching
+# platform-manifest digest. There is no per-arch repo prefix needed.
+#   alpine:3.24 (multi-arch index):        sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
+#   linux/amd64 (index manifest):          sha256:79ff19e9084a00eece421b2523fb93e22d730e2c0e525905de047e848e56d95f
+#   linux/arm64 (index manifest):          sha256:e7a1a92a5bfeee40966aea60f0796b0e7917cc35591542701834f03a68fa3d18
+#   linux/arm/v7 (index manifest):         sha256:48bf253520b161ff0f7bd9c6b2aded4126fa8ee2bc29386580b2a8a0322a1742
 ARG ALPINE_DIGEST=sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
 
 # $USER name, and data $DIR to be used in the `final` image
@@ -74,7 +72,7 @@ RUN tar -xzf "bitcoin-$VERSION.tar.gz" && \
 #
 # build stage
 #
-FROM ${ARCH:+${ARCH}/}alpine:${VER_ALPINE}@${ALPINE_DIGEST} AS builder
+FROM alpine:${VER_ALPINE}@${ALPINE_DIGEST} AS builder
 
 ARG VERSION
 
@@ -136,7 +134,7 @@ RUN sha256sum "$BITCOIN_PREFIX/bin/bitcoin"*
 #
 # package final release image
 #
-FROM ${ARCH:+${ARCH}/}alpine:${VER_ALPINE}@${ALPINE_DIGEST} AS final
+FROM alpine:${VER_ALPINE}@${ALPINE_DIGEST} AS final
 
 ARG VERSION
 ARG USER

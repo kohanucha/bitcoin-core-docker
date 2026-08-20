@@ -34,7 +34,6 @@ jobs:
       - name: Build ${{ env.APP }}
         run: >
           docker build .
-          --build-arg "ARCH=${{ matrix.arch }}"
           --build-arg "ALPINE_DIGEST=${{ matrix.digest }}"
           --tag       "$APP"
 
