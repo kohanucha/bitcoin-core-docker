@@ -23,7 +23,7 @@ This fork keeps the same core idea — a minimal, auditable `bitcoind` container
 ### CI/CD
 
 * Multi-arch image is built with buildx and pushed with BuildKit **provenance (mode=max)** and **SBOM** attestations
-* Images are scanned with Trivy before release (fails on CRITICAL/HIGH unfixed)
+* Images are scanned with Trivy on a staging tag (all three architectures); release tags are promoted only after every scan passes (fails on CRITICAL/HIGH unfixed)
 * GitHub Actions are pinned to commit SHAs; Dependabot keeps them current
 * Docker Hub authentication uses an access token, never the account password
 * Releases happen only on `vX.Y.Z+buildN` tag pushes

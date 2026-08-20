@@ -75,14 +75,15 @@ jobs:
           echo "Logging in as ${DOCKER_USER}…"
           echo "${{ secrets.DOCKER_TOKEN }}" | docker login -u="$DOCKER_USER" --password-stdin
 
-      - name: Build and push (multi-arch, with provenance + SBOM)
+      # Build to a clearly-named staging tag only. Nothing is published to the
+      # release tags until every architecture has passed the Trivy scans below.
+      - name: Build and push staging (multi-arch, with provenance + SBOM)
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
         with:
           context: .
           push: true
           tags: |
-            ${{ env.SLUG }}:${{ env.VERSION }}
-            ${{ env.SLUG }}:core-latest
+            ${{ env.SLUG }}:staging-${{ env.VERSION }}-build${{ env.BUILD }}
           platforms: linux/amd64,linux/arm64,linux/arm/v7
           provenance: mode=max
           sbom: true
@@ -95,20 +96,27 @@ jobs:
             guilty=${{ github.actor }}
             repo-url=${{ github.repositoryUrl }}
 
-      # Preserve the legacy per-arch tags (e.g. v31.1-amd64) for existing
-      # pull patterns. The multi-arch index above already covers all arches.
-      - name: Create per-arch tags
+      - name: Create per-arch staging refs
         run: |
           for entry in "linux/amd64 amd64" "linux/arm64 arm64v8" "linux/arm/v7 arm32v7"; do
             set -- $entry
-            docker buildx imagetools create --tag "$SLUG:$VERSION-$2" --platform "$1" "$SLUG:$VERSION"
+            docker buildx imagetools create --tag "$SLUG:staging-$VERSION-build$BUILD-$2" --platform "$1" "$SLUG:staging-$VERSION-build$BUILD"
           done
 
-      - name: Run sanity checks
+      # Pull each architecture into the daemon so Trivy can scan it without
+      # registry access (native for arm64/arm32v7, QEMU for amd64).
+      - name: Pull staging arch images
+        run: |
+          for entry in "linux/amd64 amd64" "linux/arm64 arm64v8" "linux/arm/v7 arm32v7"; do
+            set -- $entry
+            docker pull --platform "$1" "$SLUG:staging-$VERSION-build$BUILD-$2"
+          done
+
+      - name: Run sanity checks on staging amd64
         env:
           DIR: /usr/local/bin
         run: |
-          IMAGE="$SLUG:$VERSION"
+          IMAGE="$SLUG:staging-$VERSION-build$BUILD-amd64"
 
           run() {
             ENTRYPOINT="${1:-$APP}"; shift
@@ -118,7 +126,7 @@ jobs:
             docker run --rm  --platform linux/amd64  --entrypoint "$ENTRYPOINT"  "$IMAGE"  $ARGS
           }
 
-          docker buildx imagetools inspect "$IMAGE" | head -n 40
+          docker buildx imagetools inspect "$SLUG:staging-$VERSION-build$BUILD" | head -n 40
           printf "\n"
 
           run bitcoind | head -n 1
@@ -130,12 +138,56 @@ jobs:
           docker run --rm --platform linux/amd64 --entrypoint cat "$IMAGE" /etc/os-release
           docker run --rm --platform linux/amd64 --entrypoint sha256sum "$IMAGE" "$DIR/bitcoind" "$DIR/bitcoin-cli"
 
-      - name: Scan image with Trivy
+      # One scan per architecture. Any failure aborts the job here, before the
+      # release tags are promoted, so a vulnerable image is never published.
+      - name: Scan staging image with Trivy (amd64)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
-          image-ref: ${{ env.SLUG }}:${{ env.VERSION }}-amd64
+          image-ref: ${{ env.SLUG }}:staging-${{ env.VERSION }}-build${{ env.BUILD }}-amd64
+          docker-host: unix:///var/run/docker.sock
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: '1'
           format: table
+
+      - name: Scan staging image with Trivy (arm64v8)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.SLUG }}:staging-${{ env.VERSION }}-build${{ env.BUILD }}-arm64v8
+          docker-host: unix:///var/run/docker.sock
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+
+      - name: Scan staging image with Trivy (arm32v7)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.SLUG }}:staging-${{ env.VERSION }}-build${{ env.BUILD }}-arm32v7
+          docker-host: unix:///var/run/docker.sock
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+
+      # All scans passed: carbon-copy the staging index (a single-source
+      # `imagetools create` preserves the provenance + SBOM attestations) to
+      # the release tags.
+      - name: Promote to release tags
+        run: |
+          docker buildx imagetools create \
+            --tag "$SLUG:$VERSION" \
+            --tag "$SLUG:core-latest" \
+            "$SLUG:staging-$VERSION-build$BUILD"
+
+      # Preserve the legacy per-arch tags (e.g. v31.1-amd64) for existing
+      # pull patterns. The multi-arch index above already covers all arches.
+      - name: Create per-arch release tags
+        run: |
+          for entry in "linux/amd64 amd64" "linux/arm64 arm64v8" "linux/arm/v7 arm32v7"; do
+            set -- $entry
+            docker buildx imagetools create --tag "$SLUG:$VERSION-$2" --platform "$1" "$SLUG:$VERSION"
+          done
