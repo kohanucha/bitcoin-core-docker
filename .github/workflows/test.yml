@@ -1,13 +1,13 @@
-name: Build bitcoind on push, or PR to master
+name: Build bitcoind on push, or PR to main
 
 env:
   APP: bitcoind
 
 on:
   push:
-    branches: [ 'master' ]
+    branches: [ 'main' ]
   pull_request:
-    branches: [ 'master' ]
+    branches: [ 'main' ]
 
 jobs:
   build:
